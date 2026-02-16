@@ -9,7 +9,7 @@ export const assignCourseToStudent = async (req, res) => {
     const courseResult = await pool.query(
       `SELECT course_id
        FROM courses
-       WHERE course_id = $1 AND status = 'approved'`,
+       WHERE course_id = $1 AND status = 'published'`,
       [course_id]
     );
 
@@ -93,7 +93,7 @@ export const getMyCourses = async (req, res) => {
        AND mp.module_id = m.module_id
 
       WHERE ca.student_id = $1
-        AND c.status = 'approved'
+        AND c.status = 'published'
 
       GROUP BY c.courses_id
       ORDER BY assigned_at DESC
@@ -154,7 +154,7 @@ export const getPublishedCourses = async (req, res) => {
         category,
         difficulty
         FROM courses
-      WHERE status = 'approved'
+      WHERE status = 'published'
       ORDER BY created_at DESC
       `
     );
@@ -191,18 +191,69 @@ export const enrollCourse = async (req, res) => {
 export const getInstructorStudentCount = async (req, res) => {
   try {
     const instructorId = req.user.id;
+    let { startDate, endDate } = req.query;
+    // If no date filters provided, return all-time totals
+    if (!startDate || !endDate) {
+      const { rows } = await pool.query(
+        `
+        SELECT COUNT(DISTINCT ca.student_id) AS total_students
+        FROM course_assignments ca
+        JOIN courses c ON ca.course_id = c.courses_id
+        WHERE c.instructor_id = $1
+        `,
+        [instructorId]
+      );
+      return res.json({ 
+        total_students: Number(rows[0].total_students),
+        studentsChange: 0,
+        startDate: null,
+        endDate: null
+      });
+    }
 
+    // Calculate previous period
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const durationMs = end - start;
+    const prevEnd = new Date(start.getTime() - 86400000);
+    const prevStart = new Date(prevEnd.getTime() - durationMs);
+    const prevStartDate = prevStart.toISOString().slice(0, 10);
+    const prevEndDate = prevEnd.toISOString().slice(0, 10);
+
+    // Current period students - with date casting
     const { rows } = await pool.query(
       `
       SELECT COUNT(DISTINCT ca.student_id) AS total_students
       FROM course_assignments ca
       JOIN courses c ON ca.course_id = c.courses_id
       WHERE c.instructor_id = $1
+        AND ca.assigned_at::date BETWEEN $2 AND $3
       `,
-      [instructorId]
+      [instructorId, startDate, endDate]
     );
 
-    res.json(rows[0]);
+    // Previous period students - with date casting
+    const prevResult = await pool.query(
+      `
+      SELECT COUNT(DISTINCT ca.student_id) AS total_students
+      FROM course_assignments ca
+      JOIN courses c ON ca.course_id = c.courses_id
+      WHERE c.instructor_id = $1
+        AND ca.assigned_at::date BETWEEN $2 AND $3
+      `,
+      [instructorId, prevStartDate, prevEndDate]
+    );
+
+    const totalStudents = Number(rows[0].total_students);
+    const prevStudents = Number(prevResult.rows[0].total_students);
+    const studentsChange = prevStudents === 0 ? (totalStudents > 0 ? 100 : 0) : Math.round(((totalStudents - prevStudents) / prevStudents) * 100);
+
+    res.json({ 
+      total_students: totalStudents,
+      studentsChange,
+      startDate, 
+      endDate 
+    });
   } catch (err) {
     console.error("Instructor student count error:", err);
     res.status(500).json({ message: "Failed to fetch student count" });

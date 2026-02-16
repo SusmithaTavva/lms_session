@@ -27,7 +27,7 @@ const AssignCourse = () => {
 
         const [studentsRes, coursesRes] = await Promise.all([
           api.get("/api/admin/students"),
-          api.get("/api/admin/courses?status=approved"),
+          api.get("/api/admin/courses"), // Fetch all courses regardless of status
         ]);
 
         setStudents(studentsRes.data || []);

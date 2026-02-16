@@ -4,6 +4,7 @@ const apiKey = process.env.RESEND_API_KEY;
 let resend;
 
 if (apiKey) {
+  console.log("✅ Resend API key found. Email sending enabled.");
   resend = new Resend(apiKey);
 } else {
   console.log("⚠️  RESEND_API_KEY is missing. Email sending will be mocked.");

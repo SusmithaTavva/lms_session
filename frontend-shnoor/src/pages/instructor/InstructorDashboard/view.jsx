@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import Papa from 'papaparse';
+import DateRangeFilter from '../../../components/DateRangeFilter';
 import {
   Users,
   BookOpen,
@@ -9,7 +11,9 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Search,
-  Mail
+  Mail,
+  TrendingUp,
+  TrendingDown
 } from 'lucide-react';
 import {
   LineChart,
@@ -21,9 +25,24 @@ import {
   ResponsiveContainer
 } from 'recharts';
 
-const InstructorDashboardView = ({ loading, userName, stats, navigate }) => {
+const InstructorDashboardView = ({ loading, userName, stats, navigate, dateRange, setDateRange }) => {
   const performanceData = [];
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Download CSV handler
+  const handleDownload = () => {
+    const data = [stats];
+    const csv = Papa.unparse(data);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'instructor-analytics-report.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -52,21 +71,21 @@ const InstructorDashboardView = ({ loading, userName, stats, navigate }) => {
           <KpiCard
             title="My Courses"
             value={stats.myCourses}
-            trend="Active"
+            change={stats.coursesChange}
             isPositive
             icon={<BookOpen size={20} />}
           />
           <KpiCard
             title="Total Students"
             value={stats.totalStudents}
-            trend="12% vs last month"
+            change={stats.studentsChange}
             isPositive
             icon={<Users size={20} />}
           />
           <KpiCard
             title="Average Rating"
             value={stats.avgRating}
-            trend="4.8 Target"
+            change={null}
             isPositive={stats.avgRating >= 4}
             icon={<Star size={20} />}
           />
@@ -87,33 +106,44 @@ const InstructorDashboardView = ({ loading, userName, stats, navigate }) => {
             </div>
           </div>
 
-          {/* QUICK ACTIONS */}
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 h-[380px]">
-            <h3 className="font-semibold text-base mb-6">Quick Actions</h3>
-
-            <div className="space-y-4">
-              <ActionButton
-                icon={<Plus size={18} />}
-                title="Create New Course"
-                description="Start building content"
-                onClick={() => navigate('/instructor/add-course')}
-                color="indigo"
-              />
-              <ActionButton
-                icon={<Folder size={18} />}
-                title="Manage Courses"
-                description="View and edit library"
-                onClick={() => navigate('/instructor/courses')}
-                color="amber"
-              />
-              <ActionButton
-                icon={<MessageSquare size={18} />}
-                title="Message Students"
-                description="Broadcast announcements"
-                onClick={() => navigate('/instructor/chat')}
-                color="emerald"
-              />
+          {/* QUICK ACTIONS / ANALYTICS FILTER */}
+          <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 flex flex-col justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-primary-900 uppercase tracking-wide mb-4">Download Analytics</h3>
+              <DateRangeFilter value={dateRange} onChange={setDateRange} />
             </div>
+            
+            <div className="mt-4 pt-4 border-t border-slate-200">
+              <p className="text-xs font-semibold text-primary-900 uppercase tracking-wide mb-3">Current Range Summary</p>
+              <div className="bg-slate-50 rounded-lg p-4 mb-3">
+                <div className="text-xs font-medium text-slate-600 mb-2">
+                  {dateRange?.startDate && dateRange?.endDate 
+                    ? `${dateRange.startDate} to ${dateRange.endDate}` 
+                    : '📊 All Time Data'}
+                </div>
+                <div className="grid grid-cols-1 gap-2 mt-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-primary-900 font-semibold">My Courses:</span>
+                    <span className="text-sm font-bold text-primary-900">{stats?.myCourses ?? 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-primary-900 font-semibold">Total Students:</span>
+                    <span className="text-sm font-bold text-primary-900">{stats?.totalStudents ?? 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-primary-900 font-semibold">Avg Rating:</span>
+                    <span className="text-sm font-bold text-primary-900">{stats?.avgRating ?? 0}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <button 
+              onClick={handleDownload} 
+              className="w-full mt-4 py-3 bg-primary-900 text-white hover:bg-black rounded-lg text-sm font-bold transition-all shadow-md hover:shadow-lg"
+            >
+              Download Report
+            </button>
           </div>
         </div>
 
@@ -166,7 +196,7 @@ export default InstructorDashboardView;
 
 /* ---------- SUB COMPONENTS ---------- */
 
-const KpiCard = ({ title, value, trend, isPositive, icon }) => (
+const KpiCard = ({ title, value, change, isPositive, icon }) => (
   <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 h-[140px] flex flex-col justify-between">
     <div className="flex justify-between">
       <div>
@@ -175,16 +205,29 @@ const KpiCard = ({ title, value, trend, isPositive, icon }) => (
       </div>
       <div className="text-slate-400">{icon}</div>
     </div>
-    <div className="flex items-center gap-1.5 text-sm mt-3">
-      {isPositive ? (
-        <ArrowUpRight size={16} className="text-emerald-600" />
-      ) : (
-        <ArrowDownRight size={16} className="text-rose-600" />
-      )}
-      <span className={isPositive ? 'text-emerald-600' : 'text-rose-600'}>
-        {trend}
-      </span>
-    </div>
+    {change !== null && change !== undefined ? (
+      <div className="flex items-center gap-1.5 text-sm mt-3">
+        {change >= 0 ? (
+          <TrendingUp size={16} className="text-emerald-600" />
+        ) : (
+          <TrendingDown size={16} className="text-red-600" />
+        )}
+        <span className={change >= 0 ? 'text-emerald-600' : 'text-red-600'}>
+          {change >= 0 ? '+' : ''}{change}%
+        </span>
+      </div>
+    ) : (
+      <div className="flex items-center gap-1.5 text-sm mt-3">
+        {isPositive ? (
+          <ArrowUpRight size={16} className="text-emerald-600" />
+        ) : (
+          <ArrowDownRight size={16} className="text-rose-600" />
+        )}
+        <span className={isPositive ? 'text-emerald-600' : 'text-rose-600'}>
+          {isPositive ? '4.8 Target' : 'Below Target'}
+        </span>
+      </div>
+    )}
   </div>
 );
 

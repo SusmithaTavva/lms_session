@@ -9,7 +9,12 @@ import {
   getApprovedCoursesForInstructor,
   getInstructorCourseStats,
   getCourseById,
-  exploreCourses
+  exploreCourses,
+  submitForReview,
+  publishCourse,
+  rejectCourse,
+  archiveCourse,
+  unarchiveCourse
 } from "../controllers/course.controller.js";
 
 import firebaseAuth from "../middlewares/firebaseAuth.js";
@@ -92,6 +97,55 @@ router.get(
   firebaseAuth,
   attachUser,
   exploreCourses
+);
+
+// =====================================================
+// COURSE LIFECYCLE STATE MACHINE ROUTES
+// =====================================================
+
+// Instructor: Submit course for review  (draft → review)
+router.patch(
+  "/:courseId/submit-review",
+  firebaseAuth,
+  attachUser,
+  roleGuard("instructor"),
+  submitForReview
+);
+
+// Admin: Publish course (review → published)
+router.patch(
+  "/:courseId/publish",
+  firebaseAuth,
+  attachUser,
+  roleGuard("admin"),
+  publishCourse
+);
+
+// Admin: Reject course (review → draft)
+router.patch(
+  "/:courseId/reject",
+  firebaseAuth,
+  attachUser,
+  roleGuard("admin"),
+  rejectCourse
+);
+
+// Admin/Instructor: Archive course (published → archived)
+router.patch(
+  "/:courseId/archive",
+  firebaseAuth,
+  attachUser,
+  roleGuard("admin", "instructor"),
+  archiveCourse
+);
+
+// Admin/Instructor: Unarchive course (archived → published)
+router.patch(
+  "/:courseId/unarchive",
+  firebaseAuth,
+  attachUser,
+  roleGuard("admin", "instructor"),
+  unarchiveCourse
 );
 
 router.get(

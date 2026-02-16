@@ -64,7 +64,7 @@ export const addCourse = async (req, res) => {
       category,                              // $4
       thumbnail_url || null,                 // $5
       difficulty || null,                    // $6
-      status === "pending" ? "pending" : "draft", // $7
+      'draft',                               // $7 - Always start as draft
       validity_value || null,                // $8
       validity_unit || null,                 // $9
       expiresAt,                             // $10 ✅ SIMPLE TIMESTAMP
@@ -133,7 +133,7 @@ export const getPendingCourses = async (req, res) => {
       `SELECT c.*, u.full_name AS instructor_name
        FROM courses c
        JOIN users u ON c.instructor_id = u.user_id
-       WHERE c.status = 'pending'
+       WHERE c.status = 'review'
        ORDER BY c.created_at DESC`,
     );
 
@@ -185,7 +185,7 @@ export const getApprovedCourses = async (req, res) => {
       `SELECT c.*, u.full_name AS instructor_name
        FROM courses c
        JOIN users u ON c.instructor_id = u.user_id
-       WHERE c.status = 'approved'
+       WHERE c.status = 'published'
        ORDER BY c.created_at DESC`,
     );
 
@@ -247,7 +247,7 @@ export const getApprovedCoursesForInstructor = async (req, res) => {
       `
       SELECT c.courses_id, c.title
       FROM courses c
-      WHERE c.status = 'approved'
+      WHERE c.status = 'published'
         AND c.instructor_id = $1
       ORDER BY c.created_at DESC
       `,
@@ -264,18 +264,61 @@ export const getApprovedCoursesForInstructor = async (req, res) => {
 export const getInstructorCourseStats = async (req, res) => {
   try {
     const instructorId = req.user.id;
+    let { startDate, endDate } = req.query;
+    
+    // If no date filters provided, return all-time totals
+    if (!startDate || !endDate) {
+      const { rows } = await pool.query(
+        `SELECT COUNT(*) AS total_courses FROM courses WHERE instructor_id = $1`,
+        [instructorId]
+      );
+      return res.json({ 
+        total_courses: Number(rows[0].total_courses),
+        coursesChange: 0
+      });
+    }
 
+    // Calculate previous period
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    const durationMs = end - start;
+    const prevEnd = new Date(start.getTime() - 86400000);
+    const prevStart = new Date(prevEnd.getTime() - durationMs);
+    const prevStartDate = prevStart.toISOString().slice(0, 10);
+    const prevEndDate = prevEnd.toISOString().slice(0, 10);
+
+    // Current period courses - with date casting
     const { rows } = await pool.query(
       `
       SELECT 
         COUNT(*) AS total_courses
       FROM courses
       WHERE instructor_id = $1
+        AND created_at::date BETWEEN $2 AND $3
       `,
-      [instructorId],
+      [instructorId, startDate, endDate],
     );
 
-    res.json(rows[0]);
+    // Previous period courses - with date casting
+    const prevResult = await pool.query(
+      `
+      SELECT 
+        COUNT(*) AS total_courses
+      FROM courses
+      WHERE instructor_id = $1
+        AND created_at::date BETWEEN $2 AND $3
+      `,
+      [instructorId, prevStartDate, prevEndDate],
+    );
+
+    const totalCourses = Number(rows[0].total_courses);
+    const prevCourses = Number(prevResult.rows[0].total_courses);
+    const coursesChange = prevCourses === 0 ? (totalCourses > 0 ? 100 : 0) : Math.round(((totalCourses - prevCourses) / prevCourses) * 100);
+
+    res.json({ 
+      total_courses: totalCourses,
+      coursesChange 
+    });
   } catch (err) {
     console.error("Instructor course stats error:", err);
     res.status(500).json({ message: "Failed to fetch course stats" });
@@ -340,7 +383,7 @@ export const exploreCourses = async (req, res) => {
         u.full_name AS instructorName
       FROM courses c
       LEFT JOIN users u ON u.user_id = c.instructor_id
-      WHERE c.status = 'approved'
+      WHERE c.status = 'published'
       AND c.courses_id NOT IN (
         SELECT course_id
         FROM student_courses
@@ -355,5 +398,270 @@ export const exploreCourses = async (req, res) => {
   } catch (err) {
     console.error("Explore courses error:", err);
     res.status(500).json({ message: "Failed to load explore courses" });
+  }
+};
+
+// =====================================================
+// COURSE LIFECYCLE STATE MACHINE ENDPOINTS
+// =====================================================
+
+/**
+ * Submit course for review (Instructor only)
+ * Transition: draft → review
+ */
+export const submitForReview = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const instructorId = req.user.id;
+
+    // Verify ownership and current status
+    const courseCheck = await pool.query(
+      `SELECT courses_id, status, title FROM courses 
+       WHERE courses_id = $1 AND instructor_id = $2`,
+      [courseId, instructorId]
+    );
+
+    if (courseCheck.rows.length === 0) {
+      return res.status(404).json({ 
+        message: "Course not found or you don't have permission" 
+      });
+    }
+
+    const course = courseCheck.rows[0];
+
+    // Validate state transition
+    if (course.status !== 'draft') {
+      return res.status(400).json({ 
+        message: `Cannot submit course in '${course.status}' status. Only draft courses can be submitted.` 
+      });
+    }
+
+    // Check if course has at least one module
+    const moduleCheck = await pool.query(
+      `SELECT COUNT(*) as module_count FROM modules WHERE course_id = $1`,
+      [courseId]
+    );
+
+    if (Number(moduleCheck.rows[0].module_count) === 0) {
+      return res.status(400).json({ 
+        message: "Course must have at least one module before submission" 
+      });
+    }
+
+    // Update status to 'review'
+    const result = await pool.query(
+      `UPDATE courses 
+       SET status = 'review', submitted_at = NOW()
+       WHERE courses_id = $1
+       RETURNING *`,
+      [courseId]
+    );
+
+    res.status(200).json({
+      message: "Course submitted for review successfully",
+      course: result.rows[0],
+    });
+  } catch (error) {
+    console.error("submitForReview error:", error);
+    res.status(500).json({ message: "Failed to submit course for review" });
+  }
+};
+
+/**
+ * Publish course (Admin only)
+ * Transition: review → published
+ */
+export const publishCourse = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+
+    // Verify course exists and is in review status
+    const courseCheck = await pool.query(
+      `SELECT courses_id, status, title FROM courses WHERE courses_id = $1`,
+      [courseId]
+    );
+
+    if (courseCheck.rows.length === 0) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    const course = courseCheck.rows[0];
+
+    if (course.status !== 'review') {
+      return res.status(400).json({ 
+        message: `Cannot publish course in '${course.status}' status. Only courses under review can be published.` 
+      });
+    }
+
+    // Update status to 'published'
+    const result = await pool.query(
+      `UPDATE courses 
+       SET status = 'published', published_at = NOW()
+       WHERE courses_id = $1
+       RETURNING *`,
+      [courseId]
+    );
+
+    res.status(200).json({
+      message: "Course published successfully",
+      course: result.rows[0],
+    });
+  } catch (error) {
+    console.error("publishCourse error:", error);
+    res.status(500).json({ message: "Failed to publish course" });
+  }
+};
+
+/**
+ * Reject course (Admin only)
+ * Transition: review → draft
+ */
+export const rejectCourse = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const { reason } = req.body; // Optional rejection reason
+
+    // Verify course exists and is in review status
+    const courseCheck = await pool.query(
+      `SELECT courses_id, status, title FROM courses WHERE courses_id = $1`,
+      [courseId]
+    );
+
+    if (courseCheck.rows.length === 0) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    const course = courseCheck.rows[0];
+
+    if (course.status !== 'review') {
+      return res.status(400).json({ 
+        message: `Cannot reject course in '${course.status}' status. Only courses under review can be rejected.` 
+      });
+    }
+
+    // Update status back to 'draft'
+    const result = await pool.query(
+      `UPDATE courses 
+       SET status = 'draft', submitted_at = NULL
+       WHERE courses_id = $1
+       RETURNING *`,
+      [courseId]
+    );
+
+    res.status(200).json({
+      message: reason ? `Course rejected: ${reason}` : "Course rejected and returned to draft",
+      course: result.rows[0],
+    });
+  } catch (error) {
+    console.error("rejectCourse error:", error);
+    res.status(500).json({ message: "Failed to reject course" });
+  }
+};
+
+/**
+ * Archive course (Admin or Instructor)
+ * Transition: published → archived
+ */
+export const archiveCourse = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
+    // Verify course exists and ownership
+    const courseCheck = await pool.query(
+      `SELECT courses_id, status, instructor_id, title FROM courses WHERE courses_id = $1`,
+      [courseId]
+    );
+
+    if (courseCheck.rows.length === 0) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    const course = courseCheck.rows[0];
+
+    // Check permission (admin or course owner)
+    if (userRole !== 'admin' && course.instructor_id !== userId) {
+      return res.status(403).json({ 
+        message: "You don't have permission to archive this course" 
+      });
+    }
+
+    if (course.status !== 'published') {
+      return res.status(400).json({ 
+        message: `Cannot archive course in '${course.status}' status. Only published courses can be archived.` 
+      });
+    }
+
+    // Update status to 'archived'
+    const result = await pool.query(
+      `UPDATE courses 
+       SET status = 'archived', archived_at = NOW()
+       WHERE courses_id = $1
+       RETURNING *`,
+      [courseId]
+    );
+
+    res.status(200).json({
+      message: "Course archived successfully. It is now completely hidden from all users including enrolled students.",
+      course: result.rows[0],
+    });
+  } catch (error) {
+    console.error("archiveCourse error:", error);
+    res.status(500).json({ message: "Failed to archive course" });
+  }
+};
+
+/**
+ * Unarchive course (Admin/Instructor only)
+ * Transition: archived → published
+ */
+export const unarchiveCourse = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
+    // Verify course exists and ownership
+    const courseCheck = await pool.query(
+      `SELECT courses_id, status, instructor_id, title FROM courses WHERE courses_id = $1`,
+      [courseId]
+    );
+
+    if (courseCheck.rows.length === 0) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    const course = courseCheck.rows[0];
+
+    // Check permission (admin or course owner)
+    if (userRole !== 'admin' && course.instructor_id !== userId) {
+      return res.status(403).json({ 
+        message: "You don't have permission to unarchive this course" 
+      });
+    }
+
+    if (course.status !== 'archived') {
+      return res.status(400).json({ 
+        message: `Cannot unarchive course in '${course.status}' status. Only archived courses can be unarchived.` 
+      });
+    }
+
+    // Update status back to 'published'
+    const result = await pool.query(
+      `UPDATE courses 
+       SET status = 'published', published_at = NOW()
+       WHERE courses_id = $1
+       RETURNING *`,
+      [courseId]
+    );
+
+    res.status(200).json({
+      message: "Course unarchived successfully. It's now live in the marketplace.",
+      course: result.rows[0],
+    });
+  } catch (error) {
+    console.error("unarchiveCourse error:", error);
+    res.status(500).json({ message: "Failed to unarchive course" });
   }
 };

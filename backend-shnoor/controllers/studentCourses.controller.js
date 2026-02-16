@@ -17,7 +17,7 @@ export const getStudentCourseById = async (req, res) => {
       return res.status(403).json({ message: "Not assigned to this course" });
     }
 
-    // 2️⃣ Fetch course
+    // 2️⃣ Fetch course (only published courses are accessible)
     const courseResult = await pool.query(
       `SELECT
          courses_id AS id,
@@ -25,7 +25,7 @@ export const getStudentCourseById = async (req, res) => {
          description,
          difficulty
        FROM courses
-       WHERE courses_id = $1 AND status = 'approved'`,
+       WHERE courses_id = $1 AND status = 'published'`,
       [courseId],
     );
 
@@ -123,7 +123,7 @@ export const enrollStudent = async (req, res) => {
     const course = courseResult.rows[0];
 
     // 2️⃣ Course must be approved
-    if (course.status !== "approved") {
+    if (course.status !== "published") {
       return res.status(403).json({
         message: "Course is not approved yet",
       });
@@ -196,6 +196,8 @@ export const getMyCourses = async (req, res) => {
     FROM student_courses sc
     JOIN courses c ON c.courses_id = sc.course_id
     WHERE sc.student_id = $1
+      AND c.status = 'published'
+    ORDER BY c.created_at DESC
     `,
     [studentId],
   );
@@ -221,7 +223,7 @@ export const getRecommendedCourses = async (req, res) => {
         c.price_type,
         c.price_amount
       FROM courses c
-      WHERE c.status = 'approved'
+      WHERE c.status = 'published'
       AND (c.schedule_start_at IS NULL OR c.schedule_start_at <= NOW())
       AND c.courses_id NOT IN (
         SELECT sc.course_id

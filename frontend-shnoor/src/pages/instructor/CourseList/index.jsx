@@ -161,6 +161,93 @@ export const CourseList = () => {
     }
   };
 
+  const submitForReview = async (courseId) => {
+    if (!window.confirm("Submit this course for admin review? You won't be able to edit it until it's reviewed.")) return;
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      await api.patch(
+        `/api/courses/${courseId}/submit-review`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      // Update course status locally
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.courses_id === courseId
+            ? { ...c, status: "review", submitted_at: new Date().toISOString() }
+            : c
+        )
+      );
+
+      alert("Course submitted for review successfully!");
+    } catch (err) {
+      console.error("Failed to submit course for review", err);
+      alert(err.response?.data?.message || "Failed to submit course for review");
+    }
+  };
+
+  const archiveCourse = async (courseId) => {
+    if (!window.confirm("Archive this course? It will be completely hidden from all users including enrolled students. Students will not be able to access it until you unarchive it.")) return;
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      await api.patch(
+        `/api/courses/${courseId}/archive`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      // Update course status locally
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.courses_id === courseId
+            ? { ...c, status: "archived", archived_at: new Date().toISOString() }
+            : c
+        )
+      );
+
+      alert("Course archived successfully!");
+    } catch (err) {
+      console.error("Failed to archive course", err);
+      alert(err.response?.data?.message || "Failed to archive course");
+    }
+  };
+
+  const unarchiveCourse = async (courseId) => {
+    if (!window.confirm("Unarchive this course? It will be made live in the marketplace again.")) return;
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      await api.patch(
+        `/api/courses/${courseId}/unarchive`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      // Update course status locally
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.courses_id === courseId
+            ? { ...c, status: "published", published_at: new Date().toISOString() }
+            : c
+        )
+      );
+
+      alert("Course unarchived successfully! It's now live.");
+    } catch (err) {
+      console.error("Failed to unarchive course", err);
+      alert(err.response?.data?.message || "Failed to unarchive course");
+    }
+  };
+
   return (
     <CourseListView
       loading={loading}
@@ -171,6 +258,9 @@ export const CourseList = () => {
       onEdit={editCourse}
       onDelete={deleteCourse}
       onCreate={() => navigate("/instructor/add-course")}
+      onSubmitReview={submitForReview}
+      onArchive={archiveCourse}
+      onUnarchive={unarchiveCourse}
     />
   );
 };

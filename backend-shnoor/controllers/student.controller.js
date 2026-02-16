@@ -98,7 +98,9 @@ export const getStudentDashboard = async (req, res) => {
         (
           SELECT COUNT(*)
           FROM student_courses sc
+          JOIN courses c ON c.courses_id = sc.course_id
           WHERE sc.student_id = u.user_id
+            AND c.status = 'published'
         ) AS enrolled_count,
 (
   SELECT json_build_object(
@@ -110,6 +112,7 @@ export const getStudentDashboard = async (req, res) => {
   FROM module_progress mp
   JOIN courses c ON c.courses_id = mp.course_id
   WHERE mp.student_id = u.user_id
+    AND c.status = 'published'
   ORDER BY mp.last_accessed_at DESC NULLS LAST
   LIMIT 1
 ) AS last_learning

@@ -1,0 +1,4 @@
+fullName,email,subject,phone,bio
+"John Doe","test.instructor1@example.com","Mathematics & Statistics","+1-555-0100","PhD in Applied Mathematics with 15 years of teaching experience"
+"Jane Smith","test.instructor2@example.com","Web Development","","Full-stack developer specializing in React and Node.js"
+"Dr. Ahmad Khan","test.instructor3@example.com","Data Science","+44-20-1234-5678","Expert in machine learning and statistical analysis"

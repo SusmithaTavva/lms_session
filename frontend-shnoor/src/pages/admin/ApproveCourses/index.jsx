@@ -43,23 +43,26 @@ const ApproveCourses = () => {
     setModules([]);
   };
 
-  const updateStatus = async (courseId, status) => {
-    if (!window.confirm(`Are you sure you want to ${status}?`)) return;
+  const updateStatus = async (courseId, action) => {
+    const actionText = action === 'publish' ? 'publish this course' : 'reject this course';
+    if (!window.confirm(`Are you sure you want to ${actionText}?`)) return;
 
     try {
-      await api.patch(
-        `/api/admin/courses/${courseId}/status`,
-        { status }
-      );
+      if (action === 'publish') {
+        await api.patch(`/api/courses/${courseId}/publish`);
+      } else if (action === 'reject') {
+        await api.patch(`/api/courses/${courseId}/reject`);
+      }
 
       setPendingCourses((prev) =>
         prev.filter((c) => c.courses_id !== courseId)
       );
 
       closeDetails();
+      alert(`Course ${action === 'publish' ? 'published' : 'rejected'} successfully!`);
     } catch (err) {
       console.error("Status update failed", err);
-      alert("Failed to update course status");
+      alert(err.response?.data?.message || "Failed to update course status");
     }
   };
 

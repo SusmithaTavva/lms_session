@@ -24,6 +24,7 @@ import ApproveCourses from "./pages/admin/ApproveCourses";
 import AssignCourse from "./pages/admin/AssignCourse";
 import CertificateConfig from "./pages/admin/CertificateConfig";
 import AddInstructor from "./pages/admin/AddInstructor";
+import AddStudent from "./pages/admin/AddStudent";
 
 import InstructorDashboard from "./pages/instructor/InstructorDashboard";
 import AddCourse from "./pages/instructor/AddCourse";
@@ -76,6 +77,7 @@ function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="add-instructor" element={<AddInstructor />} />
+              <Route path="add-student" element={<AddStudent />} />
               <Route path="approve-users" element={<ApproveUsers />} />
               <Route path="approve-courses" element={<ApproveCourses />} />
               <Route path="assign-course" element={<AssignCourse />} />

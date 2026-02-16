@@ -162,15 +162,15 @@ const ApproveCoursesView = ({ loading, pendingCourses, selectedCourse, setSelect
                         <div className="p-4 border-t border-slate-100 bg-slate-50 flex gap-3">
                             <button
                                 className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white text-red-600 rounded-xl font-bold border border-red-100 hover:bg-red-50 transition-colors text-sm shadow-sm"
-                                onClick={() => handleAction(selectedCourse.courses_id, 'rejected')}
+                                onClick={() => handleAction(selectedCourse.courses_id, 'reject')}
                             >
                                 <XCircle size={18} /> Reject
                             </button>
                             <button
                                 className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-[var(--color-primary)] text-white rounded-xl font-bold shadow-lg shadow-slate-900/10 hover:bg-slate-800 transition-all text-sm"
-                                onClick={() => handleAction(selectedCourse.courses_id, 'approved')}
+                                onClick={() => handleAction(selectedCourse.courses_id, 'publish')}
                             >
-                                <CheckCircle2 size={18} /> Approve
+                                <CheckCircle2 size={18} /> Publish
                             </button>
                         </div>
                     </div>

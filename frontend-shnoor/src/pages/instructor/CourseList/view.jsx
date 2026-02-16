@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, Trash2, Edit, BookOpen, Search } from "lucide-react";
+import { Plus, Trash2, Edit, BookOpen, Search, Send, Clock, CheckCircle, Archive } from "lucide-react";
 import { FaFileAlt, FaVideo } from "react-icons/fa";
 
 const CourseListView = ({
@@ -11,18 +11,42 @@ const CourseListView = ({
   onEdit,
   onDelete,
   onCreate,
+  onSubmitReview,
+  onArchive,
+  onUnarchive,
 }) => {
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "approved":
-        return "bg-emerald-100 text-emerald-700";
-      case "pending":
-        return "bg-amber-100 text-amber-700";
-      case "rejected":
-        return "bg-rose-100 text-rose-700";
-      default:
-        return "bg-slate-100 text-slate-700";
-    }
+  const getStatusBadge = (status) => {
+    const badges = {
+      draft: {
+        color: "bg-slate-100 text-slate-700 border border-slate-300",
+        icon: <Edit size={12} />,
+        label: "Draft"
+      },
+      review: {
+        color: "bg-amber-100 text-amber-700 border border-amber-300",
+        icon: <Clock size={12} />,
+        label: "In Review"
+      },
+      published: {
+        color: "bg-emerald-100 text-emerald-700 border border-emerald-300",
+        icon: <CheckCircle size={12} />,
+        label: "Published"
+      },
+      archived: {
+        color: "bg-rose-100 text-rose-700 border border-rose-300",
+        icon: <Archive size={12} />,
+        label: "Archived"
+      }
+    };
+
+    const badge = badges[status] || badges.draft;
+    
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${badge.color}`}>
+        {badge.icon}
+        {badge.label}
+      </span>
+    );
   };
 
   if (loading)
@@ -174,11 +198,7 @@ const CourseListView = ({
                         {course.modules ? course.modules.length : 0}
                       </td>
                       <td className="px-6 py-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${getStatusColor(course.status)}`}
-                        >
-                          {course.status}
-                        </span>
+                        {getStatusBadge(course.status)}
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-500 text-right tabular-nums">
                         {course.created_at
@@ -187,27 +207,106 @@ const CourseListView = ({
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onEdit(course);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-                            title="Edit"
-                          >
-                            <Edit size={16} />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDelete(course.courses_id);
-                            }}
-                            disabled={false}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {course.status === 'draft' && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSubmitReview(course.courses_id);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors"
+                              title="Submit for Review"
+                            >
+                              <Send size={16} />
+                            </button>
+                          )}
+                          {course.status === 'draft' && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEdit(course);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                              title="Edit"
+                            >
+                              <Edit size={16} />
+                            </button>
+                          )}
+                          {course.status === 'draft' && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDelete(course.courses_id);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                              title="Delete"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                          {course.status === 'archived' && (
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onUnarchive(course.courses_id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
+                                title="Unarchive Course"
+                              >
+                                <CheckCircle size={16} />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDelete(course.courses_id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                                title="Delete"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
+                          {course.status === 'review' && (
+                            <>
+                              <span className="text-xs text-slate-500 italic px-2">Under Review</span>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDelete(course.courses_id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                                title="Delete"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
+                          {course.status === 'published' && (
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onArchive(course.courses_id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                                title="Archive Course"
+                              >
+                                <Archive size={16} />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDelete(course.courses_id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                                title="Delete"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                              <span className="text-xs text-emerald-600 font-semibold px-2">Live</span>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

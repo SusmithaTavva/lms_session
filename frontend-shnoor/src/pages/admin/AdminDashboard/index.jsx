@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateRangeFilter from "../../../components/DateRangeFilter";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../../../auth/firebase";
 import api from "../../../api/axios";
@@ -14,30 +15,30 @@ const AdminDashboard = () => {
     totalInstructors: 0,
   });
   const [error, setError] = useState("");
+  const [dateRange, setDateRange] = useState(null);
 
   /* =========================
      FETCH DASHBOARD STATS
   ========================= */
-  useEffect(() => {
-    fetchStats();
-  }, []);
 
-  const fetchStats = async () => {
+  useEffect(() => {
+    fetchStats(dateRange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateRange]);
+
+  const fetchStats = async (range) => {
     try {
       setLoading(true);
-
       if (!auth.currentUser) {
         throw new Error("Not authenticated");
       }
-
       const token = await auth.currentUser.getIdToken();
-
       const res = await api.get("/api/admin/dashboard-stats", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        params: range || {},
       });
-
       setStats(res.data);
     } catch (err) {
       console.error("Error fetching admin stats:", err);
@@ -62,6 +63,8 @@ const AdminDashboard = () => {
       goToAddInstructor={goToAddInstructor}
       goToApproveCourses={goToApproveCourses}
       goToAssignCourse={goToAssignCourse}
+      dateRange={dateRange}
+      setDateRange={setDateRange}
     />
   );
 };
